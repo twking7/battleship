@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Battleship Game</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      font-weight: 400;
+      color-scheme: light dark;
+      color: rgba(255, 255, 255, 0.87);
+      background-color: #343434;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      display: flex;
+      place-items: center;
+      min-width: 320px;
+      min-height: 100vh;
+    }
+
+    #root {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    .App {
+      width: 100%;
+      font-family: sans-serif;
+    }
+
+    h1 {
+      font-size: 3.2em;
+      line-height: 1.1;
+      margin-bottom: 1em;
+    }
+
+    button {
+      border-radius: 8px;
+      border: 1px solid transparent;
+      padding: 0.6em 1.2em;
+      font-size: 1em;
+      font-weight: 500;
+      font-family: inherit;
+      color: #fff;
+      background-color: #1a1a1a;
+      cursor: pointer;
+      transition: border-color 0.25s;
+    }
+
+    input {
+      border-radius: 8px;
+      border: 1px solid transparent;
+      padding: 0.6em 1.2em;
+      font-size: 1em;
+      font-weight: 500;
+      font-family: inherit;
+      margin-left: 10px;
+      margin-right: 10px;
+      background-color: #1a1a1a;
+    }
+
+    button:hover {
+      border-color: #646cff;
+    }
+
+    button:focus,
+    button:focus-visible {
+      outline: 4px auto -webkit-focus-ring-color;
+    }
+
+    .container {
+      display: flex;
+      gap: 20px;
+    }
+
+    .column {
+      flex: 1;
+      padding: 20px;
+    }
+
+    .log {
+      list-style-type: none;
+      padding: 5px;
+      padding-top: 5px;
+      margin: 0;
+      text-align: left;
+      overflow-y: auto;
+      border-radius: 5px;
+      height: 717px;
+      width: 300px;
+      background-color: #1a1a1a;
+    }
+
+    .grid-container {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .grid-row {
+      display: flex;
+      gap: 5px;
+    }
+
+    .cell {
+      width: 25px;
+      height: 25px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      border: 1px solid #000;
+      color: #000;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .dot {
+      border-radius: 50%;
+      width: 50%;
+      height: 50%;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useCallback, useEffect } = React;
+
+    // Game logic
+    const DEFAULT_ROWS = 9;
+    const DEFAULT_COLS = 9;
+    const SHIP_TYPES = {
+      carrier: 5,
+      battleship: 4,
+      cruiser: 3,
+      submarine: 3,
+      destroyer: 2,
+    };
+
+    const randInt = (min, max) => {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    };
+
+    const makeShipSegments = (coord, length, direction) => {
+      return Array(length).fill(null).map((_, i) => {
+        if (direction === 'horizontal') {
+          return {coordinate: [coord[0] + i, coord[1]], isHit: false};
+        } else {
+          return {coordinate: [coord[0], coord[1] + i], isHit: false};
+        }
+      });
+    };
+
+    const coordsOverlap = (coord1, coord2) => {
+      const xSpan = [coord1[0] - 1, coord1[0], coord1[0] + 1];
+      const ySpan = [coord1[1] - 1, coord1[1], coord1[1] + 1];
+      return xSpan.includes(coord2[0]) && ySpan.includes(coord2[1]);
+    };
+
+    const overlapsWithOtherShip = (newShip, ships) => {
+      for (const ship of ships) {
+        for (const segment of ship.segments) {
+          for (const newSegment of newShip.segments) {
+            if (coordsOverlap(segment.coordinate, newSegment.coordinate)) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    };
+
+    const genShipPlacement = (shipTypes = SHIP_TYPES, numCols = DEFAULT_COLS, numRows = DEFAULT_ROWS) => {
+      const ships = [];
+
+      for (const [name, length] of Object.entries(shipTypes)) {
+        let validPlacement = false;
+        let i = 0;
+
+        while (!validPlacement) {
+          if (++i > 100) {
+            throw new Error('Failed to place ships');
+          }
+
+          let coord = [randInt(0, numCols - 1), randInt(0, numRows - 1)];
+          let direction = randInt(0, 1) === 0 ? 'horizontal' : 'vertical';
+
+          const newShip = {name: name, segments: makeShipSegments(coord, length, direction)};
+
+          const isShipInBounds = (direction === 'horizontal' && coord[0] + length < numCols) ||
+                                (direction === 'vertical' && coord[1] + length < numRows);
+
+          if (isShipInBounds && !overlapsWithOtherShip(newShip, ships)) {
+            validPlacement = true;
+            ships.push(newShip);
+          }
+        }
+      }
+
+      return ships;
+    };
+
+    const isShipAt = (coord, ships) => {
+      return ships.some(ship => ship.segments.some(segment => segment.coordinate[0] === coord[0] && segment.coordinate[1] === coord[1]));
+    };
+
+    const getShipAt = (coord, ships) => {
+      return ships.find(ship => ship.segments.some(segment => segment.coordinate[0] === coord[0] && segment.coordinate[1] === coord[1])) || null;
+    };
+
+    const isHit = (grid, coord) => {
+      return grid[coord[0]][coord[1]] === 'hit';
+    };
+
+    const isMiss = (grid, coord) => {
+      return grid[coord[0]][coord[1]] === 'miss';
+    };
+
+    const isUnknown = (grid, coord) => {
+      return grid[coord[0]][coord[1]] === 'unknown';
+    };
+
+    const getAdjacents = (coord, numRows, numCols) => {
+      const adj = [[coord[0] - 1, coord[1]], [coord[0] + 1, coord[1]], [coord[0], coord[1] - 1], [coord[0], coord[1] + 1]];
+      return adj.filter(c => c[0] >= 0 && c[0] < numRows && c[1] >= 0 && c[1] < numCols);
+    };
+
+    const search = (coord, grid, visited = new Set()) => {
+      if (visited.has(coord.toString())) return null;
+      if (isMiss(grid, coord)) return null;
+      if (isUnknown(grid, coord)) return coord;
+
+      const adjacents = getAdjacents(coord, grid.length, grid[0].length);
+      const adjacentHits = adjacents.filter(c => isHit(grid, c));
+
+      if (adjacentHits.length === 0) {
+        const idx = randInt(0, adjacents.length - 1);
+        return adjacents[idx];
+      }
+
+      visited = visited.add(coord.toString());
+      
+      if (coord[0] === adjacentHits[0][0]) {
+        for (const adjacent of adjacents.filter(c => coord[0] === c[0])) {
+          const nextGuess = search(adjacent, grid, visited);
+          if (nextGuess) return nextGuess;
+        }
+      } else if (coord[1] === adjacentHits[0][1]) {
+        for (const adjacent of adjacents.filter(c => coord[1] === c[1])) {
+          const nextGuess = search(adjacent, grid, visited);
+          if (nextGuess) return nextGuess;
+        }
+      }
+      
+      return null;
+    };
+
+    const computerGuess = (grid, lastHit, lastHitSunk) => {
+      const numRows = grid.length;
+      const numCols = grid[0].length;
+      
+      if (!lastHit || lastHitSunk) {
+        return [randInt(0, numRows - 1), randInt(0, numCols - 1)];
+      }
+
+      const guess = search(lastHit, grid);
+
+      if (!guess) {
+        return [randInt(0, numRows - 1), randInt(0, numCols - 1)];
+      }
+
+      if (isHit(grid, guess)) {
+        return [randInt(0, numRows - 1), randInt(0, numCols - 1)];
+      }
+
+      return guess;
+    };
+
+    const initGrid = (numRows, numCols) => {
+      return Array(numRows).fill(null).map(() => Array(numCols).fill('unknown'));
+    };
+
+    const coordToString = (coord) => {
+      return `${String.fromCharCode(65 + coord[0])}${coord[1] + 1}`;
+    };
+
+    const allShipsSunk = (ships, guessGrid) => {
+      return ships.every((ship) => {
+        return ship.segments.every(segment => guessGrid[segment.coordinate[0]][segment.coordinate[1]] === 'hit');
+      });
+    };
+
+    const isShipSunk = (ship, guessGrid) => {
+      return ship.segments.every(segment => guessGrid[segment.coordinate[0]][segment.coordinate[1]] === 'hit');
+    };
+
+    // Components
+    const DEFAULT_BLUE = '#6CB4EE';
+
+    function Cell(props) {
+      const { dot, color, text, onClick } = props;
+      const isClickable = !!onClick;
+
+      return (
+        <div className="cell" style={{backgroundColor: color || DEFAULT_BLUE, cursor: isClickable ? 'pointer' : 'default'}} onClick={onClick}>
+          {dot && <div className="dot" style={{backgroundColor: dot}}></div>}
+          {text && <div>{text}</div>}
+        </div>
+      );
+    }
+
+    function ActivityLog(props) {
+      return (
+        <div>
+          <h3>Activity Log</h3>
+          <ul className="log">
+            {props.activityLog.map((log, i) => <li key={i}>{log}</li>)}
+          </ul>
+        </div>
+      );
+    }
+
+    const intToLetter = (num) => {
+      return String.fromCharCode(65 + num);
+    };
+
+    function GuessMap(props) {
+      const { numRows, numCols, onGuess, grid } = props;
+      
+      const header = Array(numCols + 1).fill(null).map((_, i) => {
+        if (i === 0) return <Cell key={i} color='white' />;
+        return <Cell key={i} color='white' text={i.toString()} />;
+      });
+      
+      const rows = Array(numRows).fill(null).map((_, i) => Array(numCols + 1).fill(null).map((_, j) => {
+        if (j === 0) return <Cell key={i+j+1} color='white' text={intToLetter(i)} />;
+        const dot = grid[i][j-1] === 'hit' ? 'red' : grid[i][j-1] === 'miss' ? 'white' : undefined;
+        return <Cell key={i+j+1} dot={dot} onClick={onGuess && !dot ? () => onGuess([i, j-1]) : undefined} />;
+      }));
+      
+      return (
+        <div className="grid-container">
+          <div className="grid-row">
+            {header}
+          </div>
+          {rows.map((row, i) => <div className="grid-row" key={i}>{row}</div>)}
+        </div>
+      );
+    }
+
+    function ShipMap(props) {
+      const { numRows, numCols, ships, grid } = props;
+
+      const header = Array(numCols + 1).fill(null).map((_, i) => {
+        if (i === 0) return <Cell key={i} color='white' />;
+        return <Cell key={i} color='white' text={i.toString()} />;
+      });
+      
+      const rows = Array(numRows).fill(null).map((_, i) => Array(numCols + 1).fill(null).map((_, j) => {
+        if (j === 0) return <Cell key={i+j+1} color='white' text={intToLetter(i)} />;
+        
+        const dot = grid[i][j-1] === 'hit' ? 'red' : undefined;
+
+        if (isShipAt([i, j-1], ships)) return <Cell key={i+j+1} dot={dot} color='black' />;
+        return <Cell key={i+j+1} dot={dot} />;
+      }));
+
+      return (
+        <div className="grid-container">
+          <div className="grid-row">
+            {header}
+          </div>
+          {rows.map((row, i) => <div className="grid-row" key={i}>{row}</div>)}
+        </div>
+      );
+    }
+
+    function GetGameInfo(props) {
+      const { onSubmit } = props;
+      const [error, setError] = useState(null);
+      
+      const onAction = (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const playerName = formData.get("playerName")?.toString();
+
+        if (playerName) {
+          setError(null);
+          onSubmit(playerName, DEFAULT_ROWS, DEFAULT_COLS);
+        } else {
+          setError("Player name is required");
+        }
+      };
+
+      return (
+        <form onSubmit={onAction}>
+          {error && <p style={{color: 'red'}}>{error}</p>}
+          <label>
+            Player Name:
+            <input type="text" name="playerName" />
+          </label>
+          <button type="submit">Go!</button>
+        </form>
+      );
+    }
+
+    function App() {
+      const [numRows, _setNumRows] = useState(DEFAULT_ROWS);
+      const [numCols, _setNumCols] = useState(DEFAULT_COLS);
+      const [playerName, setPlayerName] = useState(null);
+      const [currentPlayer, setCurrentPlayer] = useState('player');
+
+      const [playerShips, setPlayerShips] = useState([]);
+      const [computerShips, setComputerShips] = useState([]);
+      const [playerGrid, setPlayerGrid] = useState(() => initGrid(numRows, numCols));
+      const [computerGrid, setComputerGrid] = useState(() => initGrid(numRows, numCols));
+      
+      const [lastComputerHit, setLastComputerHit] = useState(null);
+      const [lastComputerHitSunk, setLastComputerHitSunk] = useState(false);
+      
+      const [winner, setWinner] = useState(null);
+      const [activityLog, setActivityLog] = useState([]);
+      
+      const initGame = useCallback((playerName, _numRows, _numCols) => {
+        setPlayerName(playerName);
+        setPlayerShips(genShipPlacement());
+        setComputerShips(genShipPlacement());
+        setPlayerGrid(initGrid(numRows, numCols));
+        setComputerGrid(initGrid(numRows, numCols));
+        setWinner(null);
+        setActivityLog([]);
+        setCurrentPlayer('player');
+        setLastComputerHit(null);
+        setLastComputerHitSunk(false);
+      }, [numRows, numCols]);
+
+      const onGuess = useCallback((coord) => {  
+        if (currentPlayer === 'computer') return;
+        if (winner) return;
+
+        const ship = getShipAt(coord, computerShips);
+
+        const logs = [`You guessed ${coordToString(coord)}`];
+        const newGrid = [...playerGrid];
+
+        if (ship) {
+          logs.push('HIT!');
+
+          newGrid[coord[0]][coord[1]] = 'hit';
+
+          if (isShipSunk(ship, newGrid)) {
+            logs.push(`You sunk the computer's ${ship.name}!`);
+          }
+
+          if (allShipsSunk(computerShips, newGrid)) {
+            logs.push(`${playerName} wins!`);
+            setWinner(playerName);
+          }
+        } else {
+          newGrid[coord[0]][coord[1]] = 'miss';
+          logs.push('MISS!');
+        }
+
+        setPlayerGrid(newGrid);
+        logs.push('-------------------------------------------');
+        setActivityLog([...logs, ...activityLog]);
+        setCurrentPlayer('computer');
+      }, [currentPlayer, computerShips, playerName, winner, playerGrid, activityLog]);
+
+      useEffect(() => {
+        if (currentPlayer === 'player') return;
+        if (winner) return;
+
+        setTimeout(() => {
+          const compGuess = computerGuess(computerGrid, lastComputerHit, lastComputerHitSunk);
+          const logs = [];
+
+          const ship = getShipAt(compGuess, playerShips);
+          logs.push(`Computer guessed ${coordToString(compGuess)}`);
+          
+          const newGrid = [...computerGrid];
+          
+          if (ship) {
+            logs.push('HIT!');
+
+            newGrid[compGuess[0]][compGuess[1]] = 'hit';
+
+            if (isShipSunk(ship, newGrid)) {
+              logs.push(`Computer sunk your ${ship.name}!`);
+              setLastComputerHit(null);
+              setLastComputerHitSunk(true);
+            } else {
+              setLastComputerHit(compGuess);
+              setLastComputerHitSunk(false);
+            }
+
+            if (allShipsSunk(playerShips, newGrid)) {
+              logs.push(`Computer wins!`);
+              setWinner('Computer');
+            }
+          } else {
+            logs.push('MISS!');
+          
+            newGrid[compGuess[0]][compGuess[1]] = 'miss';
+          }
+
+          setComputerGrid(newGrid);
+          logs.push('-------------------------------------------');
+          setActivityLog(prev => [...logs, ...prev]);
+          setCurrentPlayer('player');
+        }, 500);
+      }, [currentPlayer, winner, computerGrid, lastComputerHit, lastComputerHitSunk, playerShips]);
+
+      return (
+        <div>
+          {winner && (
+            <div>
+              <h1>{winner} wins!</h1>
+              <div>
+                <button onClick={() => initGame(playerName, numRows, numCols)}>Play Again</button>
+              </div>
+            </div>
+          )}
+          <div style={{pointerEvents: winner ? 'none' : undefined}}>
+            {playerName && (
+              <div className='container'>
+                <div className='column'>
+                  <h3>Computer's guesses:</h3>
+                  <GuessMap numRows={numRows} numCols={numCols} grid={computerGrid} />
+                  <br />
+                  <h3>Instructions:</h3>
+                  <div style={{textAlign: 'left'}}>
+                    <ul>
+                      <li>Click on a cell on your guess grid (under 'Your guesses:'). A red dot means a hit, a white dot means a miss.</li>
+                      <li>The computer player has the same ships as you.</li>
+                      <li>You win if you sink all of the computer's ships before it sinks yours.</li>
+                    </ul>
+                  </div>
+                </div>
+                <div className='column'>
+                  <h3>Your guesses:</h3>
+                  <GuessMap numRows={numRows} numCols={numCols} grid={playerGrid} onGuess={onGuess} />
+                  <br />
+                  <h3>Your ships:</h3>
+                  <ShipMap numRows={numRows} numCols={numCols} grid={computerGrid} ships={playerShips} />
+                </div>
+                <div className='column'>
+                  <ActivityLog activityLog={activityLog} />
+                </div>
+              </div>
+            )}
+            {!playerName && <GetGameInfo onSubmit={initGame} />}
+          </div>
+        </div>
+      );
+    }
+
+    // Render
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
